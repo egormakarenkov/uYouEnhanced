@@ -69,7 +69,7 @@ concurrency:
 jobs:
   build:
     name: Build uYouEnhanced
-    runs-on: macos-26-intel
+    runs-on: macos-26
     permissions:
       contents: write
 
@@ -83,7 +83,7 @@ jobs:
 
       - name: Install Dependencies
         run: |
-          brew install ldid dpkg make wget unzip jq pipx meson ninja gnu-sed autoconf automake libtool pkgconf pngquant
+          brew install ldid dpkg make wget unzip jq meson ninja gnu-sed autoconf automake libtool pkgconf pngquant
 
       - name: Set PATH
         run: echo "$(brew --prefix make)/libexec/gnubin" >> $GITHUB_PATH
@@ -142,11 +142,18 @@ jobs:
           done
           echo "Broken pipe fixes applied"
 
+      - name: Set up Python for cyan
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
       - name: Install cyan and tbd
         run: |
-          pipx install https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip
-          wget --quiet "https://github.com/inoahdev/tbd/releases/download/2.2/tbd-mac" -O /usr/local/bin/tbd
-          chmod +x /usr/local/bin/tbd
+          python -m venv "$RUNNER_TEMP/cyan-venv"
+          "$RUNNER_TEMP/cyan-venv/bin/python" -m pip install https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip
+          curl --fail --show-error --location "https://github.com/inoahdev/tbd/releases/download/2.2/tbd-mac" -o "$RUNNER_TEMP/cyan-venv/bin/tbd"
+          chmod +x "$RUNNER_TEMP/cyan-venv/bin/tbd"
+          echo "$RUNNER_TEMP/cyan-venv/bin" >> "$GITHUB_PATH"
 
       - name: Hash YT ipa url
         run: |
@@ -173,13 +180,13 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: main/modules/ffmpeg
-          key: ffmpegkit-${{ runner.os }}-${{ hashFiles('main/tools/fetch-ffmpegkit.sh') }}
+          key: ffmpegkit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('main/Tools/fetch-ffmpegkit.sh') }}
 
       - name: Build FFmpegKit from source
         if: ${{ inputs.build_ffmpeg && steps.ffmpeg_cache.outputs.cache-hit != 'true' }}
         run: |
           cd main
-          bash tools/fetch-ffmpegkit.sh
+          bash Tools/fetch-ffmpegkit.sh
 
       - name: Save FFmpegKit cache
         if: ${{ inputs.build_ffmpeg && steps.ffmpeg_cache.outputs.cache-hit != 'true' && hashFiles('main/modules/ffmpeg/**') != '' }}
@@ -308,7 +315,7 @@ jobs:
           set -euo pipefail
           cd main/packages
           OLD="${{ steps.strip_ipa.outputs.final_ipa }}"
-          NEW="${OLD//3.0.4/3.0.5}"
+          NEW="${OLD//_v3.0.4/-3.0.5}"
           if [ "$OLD" != "$NEW" ] && [ -f "$OLD" ]; then
             mv "$OLD" "$NEW"
             echo "Renamed: $OLD -> $NEW"
@@ -327,6 +334,7 @@ jobs:
           name: uYouEnhanced_${{ env.YOUTUBE_VERSION }}_${{ env.UYOU_VERSION }}
           path: ${{ github.workspace }}/main/packages/${{ env.RENAMED_IPA || steps.strip_ipa.outputs.final_ipa }}
           if-no-files-found: error
+          compression-level: 0
 
       - name: Create Release
         if: ${{ inputs.create_release }}
